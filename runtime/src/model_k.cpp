@@ -184,7 +184,7 @@ struct ModelK : Model {
                     s.lut = c.gpu->create(table.size() * 2);
                     c.gpu->upload(s.lut, table.data(), table.size() * 2);
                     if (!c.rdna3 && !c.rdna2) {   // the RX 9000 kernels (pwin_reg.comp TM) read the matrices from a tile-major copy
-                        const std::vector<uint8_t> t = tile_major();
+                        const std::vector<uint8_t> t = tile_major(pdl16);
                         s.wbt = c.gpu->create(t.size());
                         c.gpu->upload(s.wbt, t.data(), t.size());
                         std::vector<uint8_t> wb8;
@@ -340,7 +340,7 @@ struct ModelK : Model {
 
     // the blob with the f16 weight matrices of the pwin_reg.comp layers tile-major: tile (r0, k0) of a [rows][K] matrix is
     // its 16 x 16 block, row by row, 512 contiguous bytes (pwin_reg.comp TT); everything else as in the blob
-    std::vector<uint8_t> tile_major() const {
+    std::vector<uint8_t> tile_major(bool pdl16 = false) const {
         std::vector<uint8_t> t = blob.bytes;
         auto tile = [&](const std::string& name, uint32_t rows, uint32_t K) {
             const size_t m = blob.at(name);
@@ -353,6 +353,10 @@ struct ModelK : Model {
             tile(s + ".wov", 64, 32), tile(s + ".tab", 128, 64), tile(s + ".w1", 128, 32), tile(s + ".w2", 32, 128);
         }
         tile("enc0.wm", 64, 128), tile("dec0.wu", 128, 64);
+        if (!pdl16) {
+            tile("dec0.wp", 48, 32);
+            return t;
+        }
         // Fold dec0.wp (48x32 -> 16x32, tile-major): 4*(v0,v1,v9) + 4*mean(v3..7)
         {
             const size_t m = blob.at("dec0.wp");
