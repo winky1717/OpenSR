@@ -43,7 +43,8 @@ def collect_specs(gpu_sh: Path, rt_sh: Path, gfx11: bool, build_radv: bool):
     spv("blk_dec3_t", gpu_sh / "pwin_tok.comp", "C=96", "H=4", "NW=16", "MODE=2", "FUSE_UP=1", "CIN=128")
     spv("blk_dec2", gpu_sh / "pwin_block.comp", "PREF=1", "C=64", "H=2", "LIN=0", "MODE=2", "SPLIT=2", "FUSE_UP=1", "CIN=96")
     spv("blk_dec1", gpu_sh / "pwin_block.comp", "PREF=1", "C=64", "H=2", "LIN=0", "MODE=2", "SPLIT=2", "FUSE_UP=1", "CIN=64")
-    spv("blk_dec0", gpu_sh / "pwin_reg.comp", "C=32", "H=2", "MODE=2", "IN32=1", "CIN=64", "FUSE_PDL=1", "TM=1")
+    pdl16_def = [] if frag_defs else ["PDL16=1"]
+    spv("blk_dec0", gpu_sh / "pwin_reg.comp", "C=32", "H=2", "MODE=2", "IN32=1", "CIN=64", "FUSE_PDL=1", "TM=1", *pdl16_def)
     # RDNA4 native E4M3 WMMA twins of inner PaddedWindow blocks (enc1..4, dec4..1)
     spv("blk_enc1_f8", gpu_sh / "pwin_block_f8.comp", "C=64", "H=2", "LIN=1", "MODE=0", "FUSE_MERGE=1", "NOUT=64")
     spv("blk_enc2_f8", gpu_sh / "pwin_block_f8.comp", "C=64", "H=2", "LIN=0", "MODE=0", "FUSE_MERGE=1", "NOUT=96")
@@ -63,13 +64,13 @@ def collect_specs(gpu_sh: Path, rt_sh: Path, gfx11: bool, build_radv: bool):
 
     # Preset K hiluma + views + OPACK + OSR_K_TEX
     spv("hl_input", gpu_sh / "hl_input.comp")
-    spv("hl_output", gpu_sh / "hl_output.comp")
+    spv("hl_output", gpu_sh / "hl_output.comp", *pdl16_def)
     spv("hl_input_mvhi", gpu_sh / "hl_input.comp", "MVHI=1")
-    spv("hl_output_mvhi", gpu_sh / "hl_output.comp", "MVHI=1")
+    spv("hl_output_mvhi", gpu_sh / "hl_output.comp", "MVHI=1", *pdl16_def)
     spv("hl_input_ldr", gpu_sh / "hl_input.comp", "LDR=1")
-    spv("hl_output_ldr", gpu_sh / "hl_output.comp", "LDR=1")
+    spv("hl_output_ldr", gpu_sh / "hl_output.comp", "LDR=1", *pdl16_def)
     spv("hl_input_mvhi_ldr", gpu_sh / "hl_input.comp", "MVHI=1", "LDR=1")
-    spv("hl_output_mvhi_ldr", gpu_sh / "hl_output.comp", "MVHI=1", "LDR=1")
+    spv("hl_output_mvhi_ldr", gpu_sh / "hl_output.comp", "MVHI=1", "LDR=1", *pdl16_def)
     for v in ("", "_mvhi", "_ldr", "_mvhi_ldr"):
         defs = ["VIEWS=1"]
         if "mvhi" in v:
@@ -77,8 +78,8 @@ def collect_specs(gpu_sh: Path, rt_sh: Path, gfx11: bool, build_radv: bool):
         if "ldr" in v:
             defs.append("LDR=1")
         spv(f"hl_input{v}_v", gpu_sh / "hl_input.comp", *defs)
-        spv(f"hl_output{v}_v", gpu_sh / "hl_output.comp", *defs)
-        spv(f"hl_output{v}_p_v", gpu_sh / "hl_output.comp", *defs, "OPACK=1")
+        spv(f"hl_output{v}_v", gpu_sh / "hl_output.comp", *defs, *pdl16_def)
+        spv(f"hl_output{v}_p_v", gpu_sh / "hl_output.comp", *defs, "OPACK=1", *pdl16_def)
     if not frag_defs:
         for v in ("", "_mvhi", "_ldr", "_mvhi_ldr"):
             defs = ["TEX_HIST=1"]
@@ -87,10 +88,10 @@ def collect_specs(gpu_sh: Path, rt_sh: Path, gfx11: bool, build_radv: bool):
             if "ldr" in v:
                 defs.append("LDR=1")
             spv(f"hl_input{v}_tv", gpu_sh / "hl_input.comp", "VIEWS=1", *defs)
-            spv(f"hl_output{v}_tv", gpu_sh / "hl_output.comp", "VIEWS=1", *defs)
-            spv(f"hl_output{v}_p_tv", gpu_sh / "hl_output.comp", "VIEWS=1", *defs, "OPACK=1")
+            spv(f"hl_output{v}_tv", gpu_sh / "hl_output.comp", "VIEWS=1", *defs, "PDL16=1")
+            spv(f"hl_output{v}_p_tv", gpu_sh / "hl_output.comp", "VIEWS=1", *defs, "OPACK=1", "PDL16=1")
             spv(f"hl_input{v}_tbv", gpu_sh / "hl_input.comp", *defs)
-            spv(f"hl_output{v}_tbv", gpu_sh / "hl_output.comp", *defs)
+            spv(f"hl_output{v}_tbv", gpu_sh / "hl_output.comp", *defs, "PDL16=1")
 
     spv("osr_vcheck_v", rt_sh / "osr_vcheck_v.comp")
     spv("k_expo", gpu_sh / "k_expo.comp")

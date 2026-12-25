@@ -138,7 +138,8 @@ struct ModelK : Model {
             i8 = !l.empty();
         }
         const uint64_t N = uint64_t(c.nw) * c.nh;
-        c.mk("x16", N * 32), c.mk("pdl", N * 80), c.mk("hidden", N * 8);
+        const bool pdl16 = !c.rdna3 && !c.rdna2;
+        c.mk("x16", N * 32), c.mk("pdl", N * (pdl16 ? 32 : 80)), c.mk("hidden", N * 8);
         {
             char v[8] = {};
             const bool tex_off = getenv("OSR_K_NO_TEX") != nullptr || (GetEnvironmentVariableA("OSR_K_TEX", v, sizeof v) && v[0] == '0');
@@ -161,8 +162,24 @@ struct ModelK : Model {
             SharedWeights& s = g_sw[c.gpu->key()];
             if (!s.refs) {
                 try {
-                    s.wblob = c.gpu->create(c.rdna2 && c.gpu->vk() ? std::max<uint64_t>(blob.bytes.size(), kWeightsUbo) : blob.bytes.size());
-                    c.gpu->upload(s.wblob, blob.bytes.data(), blob.bytes.size());
+                    std::vector<uint8_t> wb_up = blob.bytes;
+                    if (!c.rdna3 && !c.rdna2) {
+                        // Fold dec0.bp (48 -> 16 floats): 4*(v0,v1,v9) + 4*mean(v3..7)
+                        const size_t bp_off = blob.at("dec0.bp");
+                        float bp16[16];
+                        auto rbf = [&](int r) { float v; memcpy(&v, &blob.bytes[bp_off + size_t(r) * 4], 4); return v; };
+                        for (int s = 0; s < 4; ++s) {
+                            bp16[3 * s + 0] = rbf(10 * s + 0);
+                            bp16[3 * s + 1] = rbf(10 * s + 1);
+                            bp16[3 * s + 2] = rbf(10 * s + 9);
+                            double sum = 0.0;
+                            for (int k = 3; k <= 7; ++k) sum += double(rbf(10 * s + k));
+                            bp16[12 + s] = float(sum * 0.2);
+                        }
+                        memcpy(&wb_up[bp_off], bp16, sizeof(bp16));
+                    }
+                    s.wblob = c.gpu->create(c.rdna2 && c.gpu->vk() ? std::max<uint64_t>(wb_up.size(), kWeightsUbo) : wb_up.size());
+                    c.gpu->upload(s.wblob, wb_up.data(), wb_up.size());
                     if (c.rdna2 && c.gpu->vk()) c.gpu->weights(s.wblob);   // the _l kernels' uniform buffer
                     s.lut = c.gpu->create(table.size() * 2);
                     c.gpu->upload(s.lut, table.data(), table.size() * 2);
@@ -335,7 +352,48 @@ struct ModelK : Model {
             const std::string s = n;
             tile(s + ".wov", 64, 32), tile(s + ".tab", 128, 64), tile(s + ".w1", 128, 32), tile(s + ".w2", 32, 128);
         }
-        tile("enc0.wm", 64, 128), tile("dec0.wu", 128, 64), tile("dec0.wp", 48, 32);
+        tile("enc0.wm", 64, 128), tile("dec0.wu", 128, 64);
+        // Fold dec0.wp (48x32 -> 16x32, tile-major): 4*(v0,v1,v9) + 4*mean(v3..7)
+        {
+            const size_t m = blob.at("dec0.wp");
+            auto rh = [&](int r, int k) {
+                uint16_t h;
+                memcpy(&h, &blob.bytes[m + 2 * (size_t(r) * 32 + k)], 2);
+                return half_to_float(h);
+            };
+            auto f2h = [](float f) -> uint16_t {
+                uint32_t u;
+                memcpy(&u, &f, 4);
+                uint32_t s = (u >> 16) & 0x8000u, e = (u >> 23) & 0xffu, m = u & 0x7fffffu;
+                if (e == 255) return uint16_t(s | 0x7c00u | (m ? 1u : 0u));
+                int ne = int(e) - 127 + 15;
+                if (ne >= 31) return uint16_t(s | 0x7c00u);
+                if (ne <= 0) {
+                    if (ne < -10) return uint16_t(s);
+                    m |= 0x800000u;
+                    uint32_t sh = uint32_t(14 - ne);
+                    uint32_t r = m + ((1u << (sh - 1)) - 1u) + ((m >> sh) & 1u);
+                    return uint16_t(s | (r >> sh));
+                }
+                uint32_t r = m + 0xfffu + ((m >> 13) & 1u);
+                if (r & 0x800000u) { r = 0; ++ne; if (ne >= 31) return uint16_t(s | 0x7c00u); }
+                return uint16_t(s | (uint32_t(ne) << 10) | (r >> 13));
+            };
+            uint16_t wp16[16 * 32];
+            for (int s = 0; s < 4; ++s) {
+                for (int k = 0; k < 32; ++k) {
+                    memcpy(&wp16[(3 * s + 0) * 32 + k], &blob.bytes[m + 2 * (size_t(10 * s + 0) * 32 + k)], 2);
+                    memcpy(&wp16[(3 * s + 1) * 32 + k], &blob.bytes[m + 2 * (size_t(10 * s + 1) * 32 + k)], 2);
+                    memcpy(&wp16[(3 * s + 2) * 32 + k], &blob.bytes[m + 2 * (size_t(10 * s + 9) * 32 + k)], 2);
+                    double sum = 0.0;
+                    for (int c = 3; c <= 7; ++c) sum += double(rh(10 * s + c, k));
+                    wp16[(12 + s) * 32 + k] = f2h(float(sum * 0.2));
+                }
+            }
+            for (int r = 0; r < 16; ++r)
+                for (int k = 0; k < 32; ++k)
+                    memcpy(&t[m + 2 * ((size_t(k / 16)) * 256 + size_t(r) * 16 + (k % 16))], &wp16[r * 32 + k], 2);
+        }
         return t;
     }
 

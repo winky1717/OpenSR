@@ -569,6 +569,43 @@ void main() {
 #endif
         Ha WF = Ha(p.wb);
         Fa PB = Fa(p.wb + p.o_bp);
+#ifdef PDL16
+        {
+            const int n0 = 0;
+#define P1(b, r) r = coopMatMulAdd(a, xh[b * NT + k], r);
+#if OSR_FRAG
+#define P2(b, r) { ROWS8F(t_, r) int q = 16 * (NB * int(s) + b) + int(lane & 15u); \
+                int Xi = 8 * wx + (q & 7) - p.sx, Yi = 8 * wy + (q >> 3) - p.sy; \
+                if (Xi >= 0 && Yi >= 0 && Xi < p.w && Yi < p.h) \
+                    U4a(p.out2 + uint64_t(uint((Yi * p.w + Xi) * 16 + n) * 2u)).v[0] = PK8(t_[0] + PB.v[n], t_[1] + PB.v[n + 1], \
+                        t_[2] + PB.v[n + 2], t_[3] + PB.v[n + 3], t_[4] + PB.v[n + 4], t_[5] + PB.v[n + 5], t_[6] + PB.v[n + 6], t_[7] + PB.v[n + 7]); }
+#else
+#define P2(b, r) { int q = 16 * (NB * int(s) + b) + int(lane & 15u); \
+                int Xi = 8 * wx + (q & 7) - p.sx, Yi = 8 * wy + (q >> 3) - p.sy; \
+                if (Xi >= 0 && Yi >= 0 && Xi < p.w && Yi < p.h) \
+                    U4a(p.out2 + uint64_t(uint((Yi * p.w + Xi) * 16 + n) * 2u)).v[0] = PK8(r[0] + PB.v[n], r[1] + PB.v[n + 1], \
+                        r[2] + PB.v[n + 2], r[3] + PB.v[n + 3], r[4] + PB.v[n + 4], r[5] + PB.v[n + 5], r[6] + PB.v[n + 6], r[7] + PB.v[n + 7]); }
+#endif
+            FORB(D0)
+#if TMK
+            MA wp_[NT];
+            [[unroll]] for (int k = 0; k < NT; ++k) GLD(wp_[k], WT, TT(p.o_wp, C, n0, 16 * k), 16, RM);
+            FENCEK();
+            [[unroll]] for (int k = 0; k < NT; ++k) {
+                MA a = wp_[k];
+                FORB(P1)
+            }
+#else
+            [[unroll]] for (int k = 0; k < NT; ++k) {
+                MA a;
+                GLD(a, WF, p.o_wp / 2 + n0 * C + 16 * k, C, RM);
+                FORB(P1)
+            }
+#endif
+            int n = 8 * int(lane >> 4);
+            FORB(P2)
+        }
+#else
         [[unroll]] for (int n0 = 0; n0 < 48; n0 += 16) {
 #define P1(b, r) r = coopMatMulAdd(a, xh[b * NT + k], r);
 #if OSR_FRAG
@@ -595,6 +632,7 @@ void main() {
             int n = n0 + 8 * int(lane >> 4);
             FORB(P2)
         }
+#endif
     }
 #else
 #if defined(FUSE_MERGE) && !SWAP
