@@ -423,6 +423,22 @@ void main() {
             }
         }
         barrier();
+#if C == 64 && !LIN
+        // sf_red has 4096 floats (16 KB): hb=1 writes even tiles to [0..2047], hb=0 writes odd tiles to [2048..4095] (2 barriers instead of 3)
+        if (hb == 1) {
+            [[unroll]] for (int jj = 0; jj < NTS; ++jj)
+                coopMatStore(macc[2 * jj], sf_red, (int(s) * NTS + jj) * 256, 16, RM);
+        } else {
+            [[unroll]] for (int jj = 0; jj < NTS; ++jj)
+                coopMatStore(macc[2 * jj + 1], sf_red, 2048 + (int(s) * NTS + jj) * 256, 16, RM);
+        }
+        barrier();
+        [[unroll]] for (int jj = 0; jj < NTS; ++jj) {
+            MC pt;
+            coopMatLoad(pt, sf_red, (hb == 0 ? 0 : 2048) + (int(s) * NTS + jj) * 256, 16, RM);
+            out_t[jj] = macc[2 * jj + int(hb)] + pt;
+        }
+#else
         // Reduce macc[NT] across the two SPLIT halves via sf_red (<= 16 KB)
         if (hb == 1) {
             [[unroll]] for (int jj = 0; jj < NTS; ++jj)
@@ -445,6 +461,7 @@ void main() {
                 out_t[jj] = macc[2 * jj + 1] + pt;
             }
         }
+#endif
         Fa B2 = Fa(p.wb + p.o_b2);
         [[unroll]] for (int jj = 0; jj < NTS; ++jj) {
             int j = jj * SPLIT + hb;
