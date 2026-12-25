@@ -735,7 +735,11 @@ void main() {
 #ifdef RRL_RNA_CHECK
             if (g_bad) pk = 0u;
 #endif
+#if defined(OHR_TEX) && OHR_TEX != 0
+            imageStore(rrl_ohr_u[5], ivec2(x, y), uvec4(pk, 0u, 0u, 0u));
+#else
             st_u(a_ohr, rowi(y, I.x, x), pk);
+#endif
         }
     }
 

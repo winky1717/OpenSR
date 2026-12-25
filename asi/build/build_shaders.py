@@ -265,6 +265,22 @@ def collect_specs(gpu_sh: Path, rt_sh: Path, gfx11: bool, build_radv: bool):
                 for t in (3, 4):
                     spv(f"rrl_post{t}{l}_b0{msfx}", gpu_sh / "rrl_post.comp", f"TAPS={t}", *ld, "VIEWS=1", *mvin, "TEX_HIST=1", "RRL_BL_MODEL=0")
                     spv(f"rrl_post{t}{l}_b0x{msfx}", gpu_sh / "rrl_post.comp", f"TAPS={t}", *ld, "VIEWS=1", *mvin, "TEX_HIST=1", "RRL_BL_MODEL=0", "FAST=1")
+                    spv(f"rrl_post{t}{l}_b0_ot{msfx}", gpu_sh / "rrl_post.comp", f"TAPS={t}", *ld, "VIEWS=1", *mvin, "TEX_HIST=1", "OHR_TEX=1", "RRL_BL_MODEL=0")
+                    spv(f"rrl_post{t}{l}_b0x_ot{msfx}", gpu_sh / "rrl_post.comp", f"TAPS={t}", *ld, "VIEWS=1", *mvin, "TEX_HIST=1", "OHR_TEX=1", "RRL_BL_MODEL=0", "FAST=1")
+                    if not l:
+                        spv(f"rrl_post{t}_b0xp_ot{msfx}", gpu_sh / "rrl_post.comp", f"TAPS={t}", "VIEWS=1", *mvin, "TEX_HIST=1", "OHR_TEX=1", "RRL_BL_MODEL=0", "FAST=1", "HEAD12=1")
+                    spv(f"rrl_post{t}{l}_ot{msfx}", gpu_sh / "rrl_post.comp", f"TAPS={t}", *ld, "VIEWS=1", *mvin, "OHR_TEX=1")
+                    spv(f"rrl_post{t}{l}x_ot{msfx}", gpu_sh / "rrl_post.comp", f"TAPS={t}", *ld, "VIEWS=1", *mvin, "OHR_TEX=1", "FAST=1")
+        for l in ("", "_ldr"):
+            ld = ["RRL_LDR=1"] if l else []
+            for x in ("", "x"):
+                fd = ["FAST=1"] if x else []
+                spv(f"rrl_down{l}{x}_ot_tv", gpu_sh / "rrl_down.comp", *ld, *fd, "VIEWS=1", "OHR_TEX=1")
+                spv(f"rrl_down{l}{x}_ot_v_tv", gpu_sh / "rrl_down.comp", *ld, *fd, "VIEWS=1", "OHR_TEX=1", "VOUT=1")
+                spv(f"rrl_down{l}{x}_ot_i_tv", gpu_sh / "rrl_down.comp", *ld, *fd, "VIEWS=1", "OHR_TEX=1", "VIN=1")
+                spv(f"rrl_down{l}{x}_ot_io_tv", gpu_sh / "rrl_down.comp", *ld, *fd, "VIEWS=1", "OHR_TEX=1", "VIN=1", "VOUT=1")
+                spv(f"rrl_down{l}{x}_ot_op_tv", gpu_sh / "rrl_down.comp", *ld, *fd, "VIEWS=1", "OHR_TEX=1", "OPACK=1")
+                spv(f"rrl_down{l}{x}_ot_iop_tv", gpu_sh / "rrl_down.comp", *ld, *fd, "VIEWS=1", "OHR_TEX=1", "VIN=1", "OPACK=1")
 
     if gfx11:
         for sx, nc in (("xf", "NOCL=1"), ("xfc", "CL=1")):

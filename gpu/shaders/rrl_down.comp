@@ -152,7 +152,11 @@ void main() {
         const int tx = lx + 16 * (n & 1), ty = ly + 16 * (n >> 1);
         if (tx < TS && ty < TS) {
             const int x = clamp(X0 + tx, 0, I.x - 1), y = clamp(Y0 + ty, 0, I.y - 1);
+#if defined(OHR_TEX) && OHR_TEX != 0
+            uint u = texelFetch(rrl_ohr_s[8], ivec2(x, y), 0).x;
+#else
             uint u = RU32(F.ohr + uint64_t(uint(y & 0xFFFF) * uint(I.x & 0xFFFF) + uint(x) << 2u)).v[0];   // 24-bit multiply
+#endif
             const float CRG = uintBitsToFloat(CRG_BITS), CB = uintBitsToFloat(CB_BITS);
 #ifdef FAST
             float r = float(u & 2047u) * CRG, g = float((u >> 11) & 2047u) * CRG, b = float(u >> 22) * CB;
