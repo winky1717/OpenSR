@@ -44,7 +44,10 @@ def collect_specs(gpu_sh: Path, rt_sh: Path, gfx11: bool, build_radv: bool):
     spv("blk_dec2", gpu_sh / "pwin_block.comp", "PREF=1", "C=64", "H=2", "LIN=0", "MODE=2", "SPLIT=2", "FUSE_UP=1", "CIN=96")
     spv("blk_dec1", gpu_sh / "pwin_block.comp", "PREF=1", "C=64", "H=2", "LIN=0", "MODE=2", "SPLIT=2", "FUSE_UP=1", "CIN=64")
     pdl16_def = [] if frag_defs else ["PDL16=1"]
-    spv("blk_dec0", gpu_sh / "pwin_reg.comp", "C=32", "H=2", "MODE=2", "IN32=1", "CIN=64", "FUSE_PDL=1", "TM=1", *pdl16_def)
+    if gfx11 or frag_defs:
+        spv("blk_dec0", gpu_sh / "pwin_reg.comp", "C=32", "H=2", "MODE=2", "IN32=1", "CIN=64", "FUSE_PDL=1", "TM=1", *pdl16_def)
+    else:
+        spv("blk_dec0", gpu_sh / "pwin_win_dec0.comp")
     # RDNA4 native E4M3 WMMA twins of inner PaddedWindow blocks (enc1..4, dec4..1)
     spv("blk_enc1_f8", gpu_sh / "pwin_block_f8.comp", "C=64", "H=2", "LIN=1", "MODE=0", "FUSE_MERGE=1", "NOUT=64")
     spv("blk_enc2_f8", gpu_sh / "pwin_block_f8.comp", "C=64", "H=2", "LIN=0", "MODE=0", "FUSE_MERGE=1", "NOUT=96")
