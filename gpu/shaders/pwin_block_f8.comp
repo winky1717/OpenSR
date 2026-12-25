@@ -119,9 +119,8 @@ fe4m3vec4 q4(vec4 v) {
 uint w4(fe4m3vec4 q) { return pack32(floate4m3BitsToUintEXT(q)); }
 #define E8(w, k) uintBitsToFloate4m3EXT(unpack8(w)[k])
 #else
-uint w4(fe4m3vec4 q) {
-    return pack32(u16vec2(pack16(floate4m3BitsToUintEXT(q.xy)), pack16(floate4m3BitsToUintEXT(q.zw))));
-}
+float16_t w2(fe4m3vec2 q) { return uint16BitsToFloat16(pack16(floate4m3BitsToUintEXT(q))); }
+uint w4(fe4m3vec4 q) { return packFloat2x16(f16vec2(w2(q.xy), w2(q.zw))); }
 #define E8(w, k) uintBitsToFloate4m3EXT(uint8_t((w) >> (8 * (k))))
 #endif
 #define PUT4(f, i, w) { f[i] = E8(w, 0); f[(i) + 1] = E8(w, 1); f[(i) + 2] = E8(w, 2); f[(i) + 3] = E8(w, 3); }

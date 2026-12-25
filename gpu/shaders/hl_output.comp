@@ -217,8 +217,8 @@ float luma_at(HlOutQ P, int x, int y) {
 // two minor and two major coordinates, in the order (min0, maj0), (min1, maj0), (min0, maj1), (min1, maj1): what depends
 // on one axis alone is computed for two values. kmax: per sample the largest q (the last one on ties) and its tap
 void hl_filter(int i0, float16_t mc0, float16_t sl, f16vec2 smin, f16vec2 smaj, float16_t qa, float16_t qb,
-               float16_t qc, bool ymaj, out f16vec4 acc, out f16vec4 wsum, out vec4 kmax) {
-    acc = f16vec4(0); wsum = f16vec4(0); kmax = vec4(0);
+               float16_t qc, bool ymaj, out f16vec4 acc, out f16vec4 wsum) {
+    acc = f16vec4(0); wsum = f16vec4(0);
     precise float16_t mc = mc0;
     float16_t i0m = float16_t(float(i0 - 1));
     int lb0 = (i0 - 1) * 32 + (ymaj ? 0 : 768);   // sColor[cy * 32 + cx].x of the taps: sLum[lb0 + 32 r + jmin + k]
@@ -255,9 +255,15 @@ void main() {
 #endif
     // the fields read after the first store, loaded up front: a store through a buffer reference may alias P, so the
     // compiler turns every later read of P into a vector load waited on in place (a dozen round trips at the end)
+#if defined(TEX_HIST) && TEX_HIST != 0
+    const uint64_t outp = P.outp, hidden_o = P.hidden_o, pdl = P.pdl;
+    const ivec2 obase = P.obase, osize = P.osize;
+    const int opitch = P.opitch, nw = P.nw, nh = P.nh, ofmt = P.ofmt;
+#else
     const uint64_t luma_o = P.luma_o, chroma_o = P.chroma_o, outp = P.outp, hidden_o = P.hidden_o, pdl = P.pdl;
     const ivec2 obase = P.obase, osize = P.osize;
     const int opitch = P.opitch, nw = P.nw, nh = P.nh, chw = P.chw, ofmt = P.ofmt;
+#endif
 #ifdef VIEWS
     const int odirect = P.odirect;
 #endif
@@ -647,8 +653,7 @@ void main() {
     float16_t sl = e0h.w;
     precise float16_t mc0 = float16_t(v) + (float16_t(float(i0 - 1)) - float16_t(u)) * sl;
     f16vec4 acc, wsum;
-    vec4 kmax;
-    hl_filter(i0, mc0, sl, smin, smaj, e0h.x, e0h.z, e0h.y, ymaj, acc, wsum, kmax);
+    hl_filter(i0, mc0, sl, smin, smaj, e0h.x, e0h.z, e0h.y, ymaj, acc, wsum);
     vec4 ycur;
     for (int s = 0; s < 4; ++s) {
         float f = hdiv(float(acc[s]), float(wsum[s]));
