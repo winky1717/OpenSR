@@ -240,13 +240,6 @@ void hl_filter(int i0, float16_t mc0, float16_t sl, f16vec2 smin, f16vec2 smaj, 
             precise f16vec2 dd = dmin * dmin;
             precise f16vec4 q = fma(dd.xyxy, f16vec4(qc), base);
             float16_t val = sLum[lb + (r * 32 + k)];
-            // q and the tap as one f32 key: q in the high half, below it 15 - tap number and the tap's sLum byte offset.
-            // For the negative q that matter (q < -12) a larger key is a larger q, then a later tap (the last one
-            // wins ties, as the original), so one f32 max per sample keeps the largest q and where it is
-            float16_t lo = uint16BitsToFloat16(uint16_t(lb * 2 + (((15 - (r * 3 + k)) << 12) + (r * 32 + k) * 2)));
-            vec4 key = vec4(uintBitsToFloat(packFloat2x16(f16vec2(lo, q.x))), uintBitsToFloat(packFloat2x16(f16vec2(lo, q.y))),
-                            uintBitsToFloat(packFloat2x16(f16vec2(lo, q.z))), uintBitsToFloat(packFloat2x16(f16vec2(lo, q.w))));
-            kmax = (r == 0 && k == 0) ? key : max(kmax, key);
             f16vec4 e = exp2(q);
             acc = fma(e, f16vec4(val), acc);
             wsum = e + wsum;
@@ -652,16 +645,7 @@ void main() {
     vec4 ycur;
     for (int s = 0; s < 4; ++s) {
         float f = hdiv(float(acc[s]), float(wsum[s]));
-        // no tap within q >= -12 (0xCA00 in the high half of the key): the luma of the tap with the largest q.
-        // The driver fuses the FMA of blendc and H(blendc) below into one v_fma_mixlo_f16, which rounds once, only with
-        // no branch in between, and the frames change with it: read under a branch in the RX 6000 set, always in the others
-#ifdef OSR_RDNA2
-        ycur[s] = f;
-        if (kmax[s] < uintBitsToFloat(0xCA00FFFFu)) ycur[s] = float(sLum[(floatBitsToUint(kmax[s]) & 0xFFFu) >> 1]);
-#else
-        float t = float(sLum[(floatBitsToUint(kmax[s]) & 0xFFFu) >> 1]);
-        ycur[s] = kmax[s] < uintBitsToFloat(0xCA00FFFFu) ? t : f;
-#endif
+        ycur[s] = float(wsum[s]) < 0.0005 ? cb.x : f;
     }
     if (!ymaj) ycur = ycur.xzyw;   // from (min, maj) to (x, y) order
 
