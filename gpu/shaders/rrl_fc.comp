@@ -222,8 +222,9 @@ void main() {
                 uvec4 w4;
 #if defined(FX_PAIR) && !defined(OSR_ACO)
                 [[unroll]] for (int m = 0; m < 4; ++m)
-                    w4[m] = uint(pack16(floate4m3BitsToUintEXT(fe4m3vec2(clamp(vec2(acc[0][s][2 * m], acc[0][s][2 * m + 1]), -448.0, 448.0))))) |
-                            (uint(pack16(floate4m3BitsToUintEXT(fe4m3vec2(clamp(vec2(acc[1][s][2 * m], acc[1][s][2 * m + 1]), -448.0, 448.0))))) << 16);
+                    w4[m] = packFloat2x16(f16vec2(
+                        uint16BitsToFloat16(pack16(floate4m3BitsToUintEXT(fe4m3vec2(clamp(vec2(acc[0][s][2 * m], acc[0][s][2 * m + 1]), -448.0, 448.0))))),
+                        uint16BitsToFloat16(pack16(floate4m3BitsToUintEXT(fe4m3vec2(clamp(vec2(acc[1][s][2 * m], acc[1][s][2 * m + 1]), -448.0, 448.0)))))));
 #else
                 [[unroll]] for (int m = 0; m < 4; ++m)
                     w4[m] = pack32(floate4m3BitsToUintEXT(fe4m3vec4(clamp(vec4(acc[0][s][2 * m], acc[0][s][2 * m + 1], acc[1][s][2 * m], acc[1][s][2 * m + 1]), -448.0, 448.0))));
